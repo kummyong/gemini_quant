@@ -1,0 +1,11 @@
+[NH_REAL]
+base_url = https://openapi.nhqv.com
+app_key = YOUR_REAL_APP_KEY
+app_secret = YOUR_REAL_APP_SECRET
+account_no = YOUR_REAL_ACCOUNT_NO
+
+[NH_MOCK]
+base_url = https://openapi-mock.nhqv.com
+app_key = YOUR_MOCK_APP_KEY
+app_secret = YOUR_MOCK_APP_SECRET
+account_no = YOUR_MOCK_ACCOUNT_NO

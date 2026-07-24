@@ -1,6 +1,7 @@
 import os
 import configparser
 from typing import Dict, List
+from stock_trader import config
 from stock_trader.broker.broker_interface import BrokerInterface
 from stock_trader.broker.kiwoom.kiwoom_adapter import KiwoomAdapter
 from stock_trader.broker.adapters.mock_adapters import KoreaInvestmentAdapter, NhInvestmentAdapter
@@ -11,6 +12,7 @@ class BrokerFactory:
     """
     _instance = None
     _brokers: Dict[str, BrokerInterface] = {}
+    SUPPORTED_BROKERS = {"KIWOOM", "KOREA_INVEST", "NH_INVEST"}
 
     def __new__(cls, *args, **kwargs):
         if not cls._instance:
@@ -19,19 +21,39 @@ class BrokerFactory:
 
     @classmethod
     def get_broker(cls, name: str) -> BrokerInterface:
-        name_upper = name.upper()
+        name_upper = name.strip().upper()
+        if name_upper not in cls.SUPPORTED_BROKERS:
+            raise ValueError(f"지원하지 않는 증권사입니다: {name}")
+
         if name_upper not in cls._brokers:
             if name_upper == "KIWOOM":
                 cls._brokers[name_upper] = KiwoomAdapter()
             elif name_upper == "KOREA_INVEST":
                 cls._brokers[name_upper] = KoreaInvestmentAdapter()
             elif name_upper == "NH_INVEST":
-                cls._brokers[name_upper] = NhInvestmentAdapter()
-            else:
-                raise ValueError(f"지원하지 않는 증권사입니다: {name}")
+                try:
+                    from stock_trader.broker.nh.nh_adapter import NhAdapter
+                    cls._brokers[name_upper] = NhAdapter()
+                except Exception:
+                    cls._brokers[name_upper] = NhInvestmentAdapter()
         return cls._brokers[name_upper]
 
     @classmethod
     def get_active_brokers(cls) -> List[str]:
-        # 사용자가 현재 키움증권만 등록하여 사용하므로 단일 증권사로 활성화 제한
-        return ["KIWOOM"]
+        raw_brokers = getattr(config, "ACTIVE_BROKERS", os.environ.get("ACTIVE_BROKERS", "KIWOOM"))
+        if isinstance(raw_brokers, str):
+            brokers = [b.strip().upper() for b in raw_brokers.split(",") if b.strip()]
+        elif isinstance(raw_brokers, (list, tuple)):
+            brokers = [str(b).strip().upper() for b in raw_brokers if str(b).strip()]
+        else:
+            brokers = ["KIWOOM"]
+
+        if not brokers:
+            brokers = ["KIWOOM"]
+
+        for b in brokers:
+            if b not in cls.SUPPORTED_BROKERS:
+                raise ValueError(f"지원하지 않는 증권사입니다: {b}")
+
+        return brokers
+

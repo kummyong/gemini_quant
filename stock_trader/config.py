@@ -40,6 +40,9 @@ ACTIVE_STRATEGY_PROFILE = os.environ.get("STRATEGY_PROFILE", STOCK_MULTIFACTOR)
 # 초기에는 False로 두고 며칠간 로그(매칭률/z분포)만 관찰한 뒤 켜는 것을 권장한다.
 ENABLE_SECTOR_FLOW_BLEND = os.environ.get("ENABLE_SECTOR_FLOW_BLEND", "false").lower() == "true"
 
+# 활성 브로커 목록 (기본값: KIWOOM, 콤마 구문으로 멀티 브로커 지정 가능)
+ACTIVE_BROKERS = os.environ.get("ACTIVE_BROKERS", "KIWOOM")
+
 # 스마트 머니(수급) 매집 보너스 — 내부자 장내매수 + 외인/기관 수급 연속성/OBV.
 # 가점은 scorer.SMART_MONEY_BONUS_CAP으로 캡되어 기존 기술 보너스와 같은 급으로 제한되며,
 # 예측력은 진입 스냅샷 → trade_outcomes → 주간 IC 리포트로 계속 검증한다.
