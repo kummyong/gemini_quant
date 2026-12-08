@@ -113,6 +113,9 @@ def trigger_instant_learning():
     threading.Thread(target=run, daemon=True).start()
 
 def execute_and_report(func_name, params):
+    if func_name == "CHITCHAT":
+        return params.get("reply", "안녕하세요! 무엇을 도와드릴까요?")
+        
     logger.info(f"⚡ [Execute] {func_name}({params})")
     try:
         result = skill_router(func_name, params)
@@ -132,31 +135,59 @@ def get_ai_teacher_decision(text):
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
     if not GEMINI_API_KEY: return None, {}, 0
     
-    # 설정된 모델명 가져오기 (기본값: gemini-2.0-flash)
+    # 설정된 모델명 가져오기 (기본값: gemini-2.0-flash-lite가 리스트 최상단에 있음)
     model_name = os.getenv("GEMINI_MODEL_NAME")
     if not model_name:
-        model_name = AVAILABLE_MODELS[0] if AVAILABLE_MODELS else "models/gemini-2.0-flash"
+        model_name = AVAILABLE_MODELS[0] if AVAILABLE_MODELS else "models/gemini-2.0-flash-lite"
     
     # URL에서 사용하기 위해 models/ 접두사 제거 (API endpoint 형식에 맞게)
     clean_model_name = model_name.replace("models/", "")
     
+    # [TOKEN OPTIMIZATION] Dynamic tool filtering based on local model candidates
+    try:
+        # 로컬 분류기의 상위 3개 후보 추출
+        top_decisions = get_top_n_decisions(text, n=3)
+        top_intents = [intent for intent, conf in top_decisions]
+        
+        # 로컬 분류기가 아예 모르는 인텐트(예: place_order, get_help)는 순위에 오를 수 없으므로 항상 포함
+        known_intents = set(router.model.classes_)
+
+        # SYSTEM_TOOLS 중 상위 후보 + 로컬 미학습 도구만 남김 (입력 토큰 절약)
+        filtered_tools = [
+            tool for tool in SYSTEM_TOOLS
+            if tool['name'] in top_intents or tool['name'] not in known_intents
+        ]
+        if not filtered_tools:
+            filtered_tools = SYSTEM_TOOLS
+    except Exception as e:
+        logger.warning(f"⚠️ Tool filtering failed: {e}. Fallback to all tools.")
+        filtered_tools = SYSTEM_TOOLS
+    
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model_name}:generateContent?key={GEMINI_API_KEY}"
+        
+        # AUTO 모드를 사용하여 인텐트 추출 외에 일상적인 대화(CHITCHAT)도 텍스트로 처리할 수 있도록 함
         payload = {
             "contents": [{"parts": [{"text": f"Msg: \"{text}\"\nIntent/Params extraction."}]}],
-            "tools": [{"function_declarations": SYSTEM_TOOLS}],
-            "tool_config": {"function_calling_config": {"mode": "ANY"}}
+            "tools": [{"function_declarations": filtered_tools}],
+            "tool_config": {"function_calling_config": {"mode": "AUTO"}}
         }
         res = requests.post(url, json=payload, timeout=10)
         if res.status_code == 429: return "LIMIT_REACHED", {}, 0
         res_json = res.json()
         candidates = res_json.get('candidates', [])
         if candidates:
-            part = candidates[0].get('content', {}).get('parts', [{}])[0]
-            if "functionCall" in part:
-                fn = part["functionCall"]
-                return fn["name"], fn.get("args", {}), 1.0
-    except: pass
+            parts = candidates[0].get('content', {}).get('parts', []) or []
+            # AUTO 모드에서는 설명 텍스트 뒤에 functionCall이 올 수 있으므로 functionCall을 먼저 찾는다
+            for part in parts:
+                if "functionCall" in part:
+                    fn = part["functionCall"]
+                    return fn["name"], fn.get("args", {}), 1.0
+            texts = [p["text"].strip() for p in parts if p.get("text", "").strip()]
+            if texts:
+                return "CHITCHAT", {"reply": "\n".join(texts)}, 1.0
+    except Exception as e:
+        logger.error(f"🚨 get_ai_teacher_decision error: {e}")
     return None, {}, 0
 
 def process_and_reply(text: str):
@@ -236,6 +267,11 @@ def process_and_reply(text: str):
     ai_intent, ai_params, _ = get_ai_teacher_decision(text_raw)
     
     if ai_intent and ai_intent not in ["LIMIT_REACHED", "UNKNOWN"]:
+        if ai_intent == "CHITCHAT":
+            last_interaction.update({"text": text_raw, "intent": ai_intent, "params": ai_params, "timestamp": now, "state": None})
+            save_context()
+            return execute_and_report(ai_intent, ai_params)
+            
         save_training_feedback(text_raw, local_intent, ai_intent, 1.0)
         trigger_instant_learning()
         final_params = merge_params(accumulated_params, ai_params)

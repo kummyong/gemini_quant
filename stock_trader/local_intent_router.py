@@ -2556,8 +2556,64 @@ class LocalIntentRouter:
             
         return params
 
+    def predict_by_rules(self, text: str):
+        """룰 기반으로 명확한 인텐트를 선제적으로 처리하여 API 사용량(토큰)을 절약합니다."""
+        text_clean = text.strip().lower().replace(" ", "")
+
+        # 주문 의도가 보이면 규칙으로 처리하지 않고 기존 분류기/AI에 맡긴다 (오탐으로 다른 기능이 실행되는 것 방지)
+        if any(kw in text_clean for kw in ["사줘", "팔아", "매수", "매도", "주문", "구매", "판매"]):
+            return None, {}, 0.0
+
+        # 1. 도움말 (get_help) - '기능', '메뉴'는 일반 문장에도 자주 나오므로 단독 입력이거나 명확한 구절일 때만
+        if text_clean in ["메뉴", "기능", "도움"] or any(
+            kw in text_clean for kw in ["도움말", "help", "메뉴보여", "기능목록", "기능알려", "무슨기능", "사용법", "어떻게써"]
+        ):
+            return "get_help", {}, 1.0
+            
+        # 2. 계좌 요약 (get_account_summary)
+        if any(kw in text_clean for kw in ["계좌요약", "계좌상태", "예수금", "내돈", "내자산", "자산현황", "계좌summary"]):
+            return "get_account_summary", {}, 1.0
+            
+        # 3. 잔고 (get_balance)
+        if any(kw in text_clean for kw in ["잔고", "보유종목", "보유주식", "수익률", "손익현황", "보유리스트"]):
+            is_detailed = any(kw in text for kw in ["자세히", "상세", "디테일", "detailed"])
+            return "get_balance", {"is_detailed": is_detailed}, 1.0
+            
+        # 4. 시스템 상태 (get_system_status)
+        if any(kw in text_clean for kw in ["시스템상태", "폰상태", "cpu", "메모리", "배터리", "디스크", "서버상태"]):
+            return "get_system_status", {}, 1.0
+            
+        # 5. 구글 일정 (list_google_events)
+        if any(kw in text_clean for kw in ["구글일정", "캘린더일정", "일정확인", "오늘일정", "내일일정", "스케줄"]):
+            return "list_google_events", {}, 1.0
+
+        # 종목코드 매핑 확인
+        # 긴 이름부터 확인해야 '에코프로비엠'이 '에코프로'로 잘못 잡히지 않는다
+        found_stock = None
+        for name in sorted(self.stock_dict, key=len, reverse=True):
+            if name in text:
+                found_stock = self.stock_dict[name]
+                break
+
+        # 6. 주가 조회 (get_stock_price)
+        if found_stock and any(kw in text_clean for kw in ["가격", "주가", "시세", "얼마", "현재가", "호가"]):
+            # 만약 차트나 일봉, 그래프 같은 단어가 들어가면 get_daily_chart이므로 제외
+            if not any(kw in text_clean for kw in ["차트", "그래프", "일봉", "분석"]):
+                return "get_stock_price", {"stock_code": found_stock}, 1.0
+
+        # 7. 차트 조회 (get_daily_chart)
+        if found_stock and any(kw in text_clean for kw in ["차트", "그래프", "일봉", "시각화"]):
+            return "get_daily_chart", {"stock_code": found_stock}, 1.0
+
+        return None, {}, 0.0
+
     def predict(self, text: str):
         """의도 예측 및 신뢰도 반환 (기본)"""
+        # 규칙 기반 라우팅 시도 (토큰 절약용)
+        rule_intent, rule_params, rule_conf = self.predict_by_rules(text)
+        if rule_conf >= 1.0:
+            return rule_intent, rule_params, rule_conf
+
         top_intents = self.predict_top_n(text, n=1)
         intent, confidence = top_intents[0]
         params = self.extract_params(text)

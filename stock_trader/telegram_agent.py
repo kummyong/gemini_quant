@@ -46,10 +46,10 @@ except IOError:
 
 # 가용 모델 및 API 버전 조합 (우선순위 순)
 AI_CONFIGS = [
-    {"version": "v1beta", "model": "models/gemini-flash-latest"},
-    {"version": "v1", "model": "models/gemini-flash-latest"},
-    {"version": "v1beta", "model": "models/gemini-pro-latest"},
-    {"version": "v1", "model": "models/gemini-pro-latest"}
+    {"version": "v1beta", "model": "models/gemini-2.0-flash-lite"},
+    {"version": "v1beta", "model": "models/gemini-2.0-flash"},
+    {"version": "v1beta", "model": "models/gemini-1.5-flash"},
+    {"version": "v1beta", "model": "models/gemini-1.5-pro"}
 ]
 
 def get_ai_decision(text):

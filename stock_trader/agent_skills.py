@@ -44,10 +44,10 @@ except Exception as e:
 
 # 가용한 Gemini 모델 리스트
 AVAILABLE_MODELS = [
-    "models/gemini-2.0-flash",       # (권장) 속도와 지능의 균형
-    "models/gemini-2.0-flash-lite",  # 초고속 응답용
-    "models/gemini-1.5-pro",         # 복잡한 분석 및 긴 컨텍스트용
+    "models/gemini-2.0-flash-lite",  # (권장) 초고속 및 최저 비용의 뛰어난 성능
+    "models/gemini-2.0-flash",       # 속도와 지능의 균형
     "models/gemini-1.5-flash",       # 가성비 모델
+    "models/gemini-1.5-pro",         # 복잡한 분석 및 긴 컨텍스트용
 ]
 
 def switch_ai_model(model_name: str = None) -> str:
