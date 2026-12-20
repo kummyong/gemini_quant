@@ -75,7 +75,7 @@ def rotate_subprocess_log_if_large(path: str):
 
 def run_watchdog():
     log(f"🚀 통합 워치독 감시 시작... (Python: {VENV_PYTHON})")
-    send_telegram_message("🛡️ [System] 통합 워치독이 가동되었습니다. 4개 프로세스 감시를 시작합니다.")
+    send_telegram_message(f"🛡️ [System] 통합 워치독이 가동되었습니다. {len(PROCESSES)}개 프로세스 감시를 시작합니다.")
     
     # 프로세스 객체 보관용
     running_procs = {}
